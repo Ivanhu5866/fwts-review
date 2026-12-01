@@ -137,7 +137,7 @@ Interpret:
 - `exp>0` on a `[not in TESTS]` fixture with `diff=0` → pre-existing upstream issue, not the patch's fault (mention at most as info)
 - `no-summary` → the test produced no result line on that dump: investigate
 - `NOT-IN-TESTS`, `OPTION-NO-*` → **Should fix** (check the option heuristic really hit a new fwts option)
-- `NO-FWTS-TEST-CHANGE (advisory)` → judgement: Should fix for fixes and new parsing code where a fixture is feasible; N/A for license/comment-only changes, refactors with no output change, or hardware-only paths
+- `NO-FWTS-TEST-CHANGE (advisory)` → for a fix or new parser, identify what a feasible fixture would catch. Cite any applicable test requirement; otherwise suggest the fixture as a non-blocking follow-up. A missing optional test is not evidence that the code is wrong. N/A if there is no relevant fixture.
 
 ## Judgement
 
@@ -153,10 +153,14 @@ Walk every item in `references/review-checklist.md`. Mark each ✅, ❌ or N/A, 
 - generic-test behaviour changes affecting other platforms
 - `FWTS_FLAG_ROOT_PRIV`
 
+Before a correctness finding can change the verdict, show **who is affected, what happened at BASE, and what happens at HEAD**. Use the merge base if the branches diverged. A code trace or fixture output is sufficient; no intermediate builds are needed. Identify a supported use the patch breaks or worsens, or a new behavior it promises but does not deliver. An input may have been unsupported at BASE.
+
+Put unchanged bugs, optional improvements, and compatibility concerns without an identified support commitment or affected supported caller under **Non-blocking follow-ups**. For example, recognizing a new target name does not make an unchanged diagnostic a merge objection; mapping that name to the wrong target does. A checklist ❌ records an observation, not an automatic reason to reject the patch.
+
 Verdict:
-- **Request changes**: any Blocking finding, or a Should-fix finding that affects correctness
-- **Approve with nits**: only nits
-- **Approve**: clean
+- **Request changes**: any Blocking finding (including a failed gcc build or `make check`), or a correctness Should-fix with the patch impact shown above
+- **Approve with nits**: only non-blocking findings about the patch remain
+- **Approve**: no findings about the patch. Non-blocking follow-ups alone do not change the verdict or the finding counts.
 
 ## Outputs: draft, show, then ask
 
@@ -174,8 +178,9 @@ Input: <url or range> | Base: <sha8> | Head: <sha8> | Author: <name> | Date: <to
 ## Verdict: <Approve | Approve with nits | Request changes>
 ## Summary            (2-4 sentences)
 ## Blocking           (- path:line — issue — why)
-## Should fix
+## Should fix         (for correctness: supported use | BASE → HEAD | consequence)
 ## Nits
+## Non-blocking follow-ups  (separate from findings; omit if none)
 ## Spec verification  (| claim | source | result |; first line: the local spec files/versions used)
 ## Specs to update   (missing/outdated documents for ~/CloudStation/Document/, or "none")
 ## Build/test matrix  (from logs/matrix.tsv; note SKIPs)

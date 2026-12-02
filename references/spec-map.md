@@ -34,3 +34,26 @@ Always cross-check table layouts with `spec_lookup.sh actbl <SIG>` (ACPICA `actb
 | AMD-specific | `Document/AMD/` | `list AMD`, then `pdf AMD '<term>' '<glob>'` |
 
 URLs cited in fwts source or the commit (`git -C ~/work/fwts grep -nE 'https?://' -- src/<area>`) only identify which document and revision is meant. Don't fetch them; if that document/revision isn't in the library, ask the user to add it.
+
+## Linux cross-reference
+
+Use the Linux tree `${LINUX_REPO:-~/work/linux}` (read-only; `~/work/linux-next` for newer code) as secondary evidence: how the OS parses and uses the same table, field, method or interface. The spec stays authoritative; when Linux and the spec disagree, say so and cite both. Record the tree version (`git -C "$L" log -1 --format=%h`) and cite `linux:<path>:<line>`.
+
+| Subject | Where to look (`git -C "$L" grep -n '<term>' -- <paths>`) |
+|---|---|
+| ACPI table layouts, ACPICA structs | `include/acpi/actbl*.h`, `drivers/acpi/tables.c` |
+| Arm tables (IORT, GTDT, APMT, AGDI, MPAM, AEST) | `drivers/acpi/arm64/`, `drivers/clocksource/arm_arch_timer.c` |
+| PPTT, SRAT/SLIT/HMAT, NFIT | `drivers/acpi/pptt.c`, `drivers/acpi/numa/`, `drivers/acpi/nfit/` |
+| APEI: HEST, BERT, ERST, EINJ, GHES | `drivers/acpi/apei/` |
+| PCCT, CPPC (`_CPC`), `_PSS`/`_PCT`/`_PSD`, `_CST`/`_LPI` | `drivers/acpi/acpi_pcc.c`, `drivers/mailbox/pcc.c`, `drivers/acpi/cppc_acpi.c`, `drivers/acpi/processor_perflib.c`, `drivers/acpi/processor_idle.c` |
+| Device methods: `_BIF`/`_BIX`/`_BST`, `_PSR`, thermal `_TMP`/`_CRT`, `_LID`, `_OSI`/`_OSC` | `drivers/acpi/battery.c`, `ac.c`, `thermal.c`, `button.c`, `osi.c`, `bus.c` |
+| SPCR, FPDT, BGRT, LPIT, PRMT, VIOT, WDAT | `drivers/acpi/spcr.c`, `acpi_fpdt.c`, `bgrt.c`, `acpi_lpit.c`, `prmt.c`, `viot.c`, `acpi_watchdog.c`, `drivers/watchdog/wdat_wdt.c` |
+| DMAR, IVRS | `drivers/iommu/intel/dmar.c`, `drivers/iommu/amd/init.c` |
+| MCFG, PCIe AER/ASPM, `_OSC` for PCI | `arch/x86/pci/mmconfig-shared.c`, `drivers/pci/pci-acpi.c`, `drivers/pci/pcie/` |
+| CEDT (CXL) | `drivers/cxl/acpi.c` |
+| RHCT and RISC-V ACPI | `drivers/acpi/riscv/` |
+| UEFI runtime services, variables, ESRT | `drivers/firmware/efi/`, `fs/efivarfs/` |
+| SMBIOS / DMI | `drivers/firmware/dmi_scan.c`, `drivers/firmware/dmi-sysfs.c` |
+| TPM2/TCPA tables, event log | `drivers/char/tpm/` (`eventlog/`, `tpm_crb.c`, `tpm_tis.c`) |
+| PSCI, SDEI | `drivers/firmware/psci/`, `drivers/firmware/arm_sdei.c` |
+| sysfs/procfs/debugfs/ioctl interfaces fwts reads | `Documentation/ABI/`, then the driver that creates the file |

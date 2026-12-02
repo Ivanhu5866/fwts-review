@@ -6,16 +6,15 @@ A GitHub Copilot CLI skill that reviews [fwts](https://github.com/fwts/fwts) (Fi
 - fwts-devel mailing-list patches (lists.ubuntu.com archive URL)
 - local commit ranges (`A..B`)
 
-It runs four phases, shows the report and a draft reply on screen, then asks what to do:
+It reviews in three steps, shows the report and a draft reply on screen, then asks what to do:
 
 - **Save to md**: write `~/work/fwts-reviews/<ID>/report.md`, `reply.md` and the logs
 - **Reply**: post the review on the GitHub PR (`scripts/post_review.py`; the event follows the verdict, with inline line comments). Mailing-list replies are never sent; they are only shown for you to paste.
 - **Both** or **Neither**
 
-1. **Style**: `scripts/style_check.py` checks fwts coding-style rules on the added lines and on the commit message.
-2. **Spec content**: `scripts/spec_lookup.sh` looks up the ACPI, UEFI, SMBIOS, TCG and Arm specs. It reads only a local document library and never goes online. If a spec is missing or outdated, it prints `UPDATE-SPEC:` and the review asks you to add the document.
-3. **Build**: review every patch, then build only the final tree with all patches applied, using gcc plus clang and cppcheck when installed. Intermediate commits are not built.
-4. **Test**: `make check`, the fixtures under `fwts-test/`, and regression checks.
+1. **Style, format, typos**: `scripts/style_check.py` checks fwts coding-style rules on the added lines and on the commit message, and flags misspellings from the Linux kernel's `scripts/spelling.txt`; the reviewer also reads comments, log messages and commit text.
+2. **Patch, code and logic**: every patch is checked against the specs and, where the kernel handles the same table, method or interface, against the Linux source (`~/work/linux`, read-only). `scripts/spec_lookup.sh` looks up the ACPI, UEFI, SMBIOS, TCG and Arm specs. It reads only a local document library and never goes online. If a spec is missing or outdated, it prints `UPDATE-SPEC:` and the review asks you to add the document.
+3. **Build and test**: build only the final tree with all patches applied, using gcc plus clang and cppcheck when installed (intermediate commits are not built), then `make check`, the fixtures under `fwts-test/`, and regression checks. This runs in the background during steps 1 and 2.
 
 ## Install
 
@@ -39,6 +38,7 @@ Ask Copilot CLI, for example:
 - An fwts checkout at `~/work/fwts`. It is only read; all work happens in `/tmp/fwts-review-<ID>/` git worktrees.
 - `git`, `gh` (logged in), `python3`, `pdftotext` (poppler-utils), and fwts build dependencies.
 - Spec library: `~/CloudStation/Document/<ACPI|UEFI|SMBIOS|TPM|ARM|...>/`. Override with `SPEC_DOC_DIR`. See `references/spec-map.md` for the expected layout.
+- Linux kernel checkout at `~/work/linux` (override with `LINUX_REPO`): source cross-check and `scripts/spelling.txt` for the typo rule. Optional; without it the typo rule is skipped (`style_check.py --spelling FILE` or `FWTS_REVIEW_SPELLING` to point elsewhere).
 
 Optional overrides:
 

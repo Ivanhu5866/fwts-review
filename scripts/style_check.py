@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """fwts-review: mechanical fwts coding-style checks on lines added per commit.
 
-Usage: style_check.py [--repo DIR] [--json FILE] BASE HEAD
+Usage: style_check.py [--repo DIR] [--json FILE] [--spelling FILE] BASE HEAD
 
 Prints "<sha8> <path>:<line> <rule> <message>" for each finding.
 Exit status: 0 on success (with or without findings), 2 on git error or an
 empty BASE..HEAD range.
 The rules come from references/coding-style.md. Findings are hints: the
 reviewer drops false positives before writing the report.
+The typo rule uses the Linux kernel's scripts/spelling.txt ("bad||good" lines):
+--spelling, else $FWTS_REVIEW_SPELLING, else
+${LINUX_REPO:-~/work/linux}/scripts/spelling.txt. Without one it is skipped.
 """
 import argparse
 import dataclasses
 import json
+import os
 import re
 import subprocess
 import sys
@@ -313,7 +317,53 @@ def check_c(path, lines):
     return out
 
 
-def check_added(added):
+class Spelling:
+    """Misspellings from a kernel-style spelling.txt ("bad||good" per line)."""
+
+    def __init__(self, path):
+        self.words, phrases = {}, {}
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for l in fh:
+                l = l.strip()
+                if l.startswith("#") or "||" not in l:
+                    continue
+                bad, good = l.split("||", 1)
+                bad = bad.lower()
+                (self.words if re.fullmatch(r"[a-z]+", bad) else phrases)[bad] = good
+        self.phrases = phrases
+        # letters-only boundaries, so "max_lenght" and "lenght2" still match
+        self.phrase_re = rx(
+            r"(?i)(?<![a-z])(?:" +
+            "|".join(re.escape(p) for p in sorted(phrases, key=len, reverse=True)) +
+            r")(?![a-z])") if phrases else None
+
+    def check(self, text):
+        """[(bad, good)] for each distinct misspelling in text."""
+        hits = {}
+        for m in re.finditer(r"[A-Za-z]+", text):
+            good = self.words.get(m.group(0).lower())
+            if good:
+                hits.setdefault(m.group(0), good)
+        if self.phrase_re:
+            for m in self.phrase_re.finditer(text):
+                hits.setdefault(m.group(0), self.phrases[m.group(0).lower()])
+        return list(hits.items())
+
+
+def default_spelling_path():
+    p = os.environ.get("FWTS_REVIEW_SPELLING")
+    if p:
+        return p
+    linux = os.environ.get("LINUX_REPO", os.path.expanduser("~/work/linux"))
+    return os.path.join(linux, "scripts", "spelling.txt")
+
+
+def typo_findings(spelling, where, ln, text):
+    return [(where, ln, "typo", f"'{bad}' may be misspelled; use '{good}'")
+            for bad, good in spelling.check(text)] if spelling else []
+
+
+def check_added(added, spelling=None):
     out = []
     for path, lines in by_path(added).items():
         if is_acpica(path):
@@ -325,6 +375,7 @@ def check_added(added):
                 for rule, r, msg in TEXT_RULES + ([NON_ASCII] if wants_ascii(path) else []):
                     if r.search(line):
                         out.append((path, ln, rule, msg))
+                out += typo_findings(spelling, path, ln, line)
         if is_c(path):
             out += check_c(path, lines)
     return out
@@ -356,7 +407,7 @@ SUBJECT_RE = rx(r"^(?:[\w.+/-]+(?: [\w.+/-]+)*: )+\S")
 TRAILER_RE = rx(r"^[A-Z][\w-]*: ")
 
 
-def check_commit_msg(msg, author_email):
+def check_commit_msg(msg, author_email, spelling=None):
     out = []
 
     def add(i, rule, m):
@@ -378,10 +429,12 @@ def check_commit_msg(msg, author_email):
     for i, l in enumerate(lines, 1):
         if l != l.rstrip():
             add(i, "msg-trailing-ws", "trailing whitespace in commit message")
+        if not TRAILER_RE.match(l):
+            out += typo_findings(spelling, "COMMIT_MSG", i, l)
     return out
 
 
-def run(repo, base, head):
+def run(repo, base, head, spelling=None):
     findings, labels = [], {}
     revs = [l.split() for l in
             git(repo, "rev-list", "--reverse", "--parents", f"{base}..{head}").split("\n")
@@ -393,10 +446,11 @@ def run(repo, base, head):
         diff = git(repo, "diff", "-M", "-U0", "--no-color", "--no-ext-diff",
                    f"{c}^", c)
         added = parse_diff(diff)
-        fs = check_added(added)
+        fs = check_added(added, spelling)
         fs += check_file_ends(added, lambda p, c=c: blob(repo, c, p))
         fs += check_commit_msg(git(repo, "log", "-1", "--format=%B", c),
-                               git(repo, "log", "-1", "--format=%ae", c).strip())
+                               git(repo, "log", "-1", "--format=%ae", c).strip(),
+                               spelling)
         findings += [Finding(c, *f) for f in fs]
         for path, lines in by_path(added).items():
             if is_c(path):
@@ -416,11 +470,18 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--repo", default=".")
     ap.add_argument("--json")
+    ap.add_argument("--spelling", help="kernel-style spelling.txt for the typo rule")
     ap.add_argument("base")
     ap.add_argument("head")
     a = ap.parse_args(argv)
+    sp_path = a.spelling or default_spelling_path()
     try:
-        fs = run(a.repo, a.base, a.head)
+        spelling = Spelling(sp_path)
+    except OSError:
+        spelling = None
+        print(f"# typo check skipped: no spelling list at {sp_path}", file=sys.stderr)
+    try:
+        fs = run(a.repo, a.base, a.head, spelling)
     except RuntimeError as e:
         print(f"style_check: {e}", file=sys.stderr)
         return 2

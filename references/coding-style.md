@@ -90,6 +90,9 @@ Quick check: `git diff --check <base>..HEAD` (or `git show --check`) flags trail
   ```
 - [ ] Cite the spec section for spec checks
 
+## 7a. Spelling (auto or manual)
+- [ ] No typos in added code, comments, log messages, failure labels, `fwts_advice()` text, docs or the commit message. `style_check.py` flags words from the Linux kernel's `scripts/spelling.txt` (rule `typo`); read the rest by eye, especially user-visible strings and spec terms (table/field names must match the spec's spelling)
+
 ## 8. Preprocessor and headers (auto)
 - [ ] `#if`, `#ifdef` and `#endif` in column 0, never indented (a5cbe72c)
 - [ ] `#define` values aligned with tabs (00003a40, dbf17e66)

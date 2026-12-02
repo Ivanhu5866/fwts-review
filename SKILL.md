@@ -1,26 +1,32 @@
 ---
 name: fwts-review
-description: "Review fwts (Firmware Test Suite) changes: GitHub PRs on github.com/fwts/fwts, fwts-devel mailing-list patches on lists.ubuntu.com/archives/fwts-devel, or a local fwts commit range. Checks coding style, verifies the content against the ACPI/UEFI/SMBIOS/Arm/TCG specs, reviews every patch, builds the final tree with all patches applied, runs make check and fixture tests, then shows a review report and a draft reply on screen, then asks whether to save them to .md files and/or post the reply. Activate whenever the user asks to review, check or ack an fwts PR, patch or commit, or pastes a github.com/fwts/fwts/pull URL or an fwts-devel archive URL, even without the word \"skill\"."
+description: "Review fwts (Firmware Test Suite) changes: GitHub PRs on github.com/fwts/fwts, fwts-devel mailing-list patches on lists.ubuntu.com/archives/fwts-devel, or a local fwts commit range. Covers coding style, format and typos; patch code and logic against the ACPI/UEFI/SMBIOS/Arm/TCG specs and the Linux kernel source; and the build and tests of the final tree. Shows a review report and a draft reply, then asks whether to save and/or post them. Activate whenever the user asks to review, check or ack an fwts PR, patch or commit, or pastes a github.com/fwts/fwts/pull URL or an fwts-devel archive URL, even without the word \"skill\"."
 ---
 
 # fwts-review
 
-Review an fwts change in four phases (style → spec → build → test). The report and the draft reply are shown on screen; the user then chooses to save them to `~/work/fwts-reviews/<ID>/`, post the reply, both, or neither.
+Review an fwts change in three steps, after a setup fetch:
+
+1. **Style, format, typos**: coding style, patch/commit format, spelling.
+2. **Patch, code and logic**: every patch checked against the specs and, where the kernel handles the same thing, the Linux source.
+3. **Build and test**: the final tree with all patches applied: gcc/clang build, cppcheck, `make check`, fixtures, regression checks.
+
+Step 3 runs in the background (started in Setup) while you do Steps 1 and 2. The report and the draft reply are shown on screen; the user then chooses to save them to `~/work/fwts-reviews/<ID>/`, post the reply, both, or neither.
 
 Rules:
 - **Never** post to GitHub or send mail unless the user picks "Reply" or "Both" in the final prompt, and only via `post_review.py` for GitHub PRs. Mailing-list replies are never sent; they are only shown.
-- **Never** touch the `~/work/fwts` working tree (no checkout, reset, am, commit there). The scripts only add worktrees and `refs/fwts-review/*` refs; all work happens in `/tmp/fwts-review-<ID>/` (`$WORK`; root overridable with `FWTS_REVIEW_ROOT`). Read-only `git -C ~/work/fwts grep/show/log` is fine.
+- **Never** touch the `~/work/fwts` working tree (no checkout, reset, am, commit there). The scripts only add worktrees and `refs/fwts-review/*` refs; all work happens in `/tmp/fwts-review-<ID>/` (`$WORK`; root overridable with `FWTS_REVIEW_ROOT`). Read-only `git -C ~/work/fwts grep/show/log` is fine. The same applies to the Linux tree (`${LINUX_REPO:-~/work/linux}`): read-only `git grep/show/log` only.
 - **Always** run the cleanup step, even after an error, but only after `build_test.sh` has finished.
 - Shell state doesn't persist between bash calls: start each command with `S=~/.copilot/skills/fwts-review/scripts; . /tmp/fwts-review-<ID>/fetch.env` (sets `ID KIND BASE HEAD WORK WT`).
 
 References (in `~/.copilot/skills/fwts-review/references/`):
-- `review-checklist.md`: the judgement checklist; walk every item
+- `review-checklist.md`: the checklist, grouped by step; walk every item
 - `coding-style.md`: the style rules and their rationale
-- `spec-map.md`: subject → spec source and the exact lookup command
+- `spec-map.md`: subject → spec source and the exact lookup command; subject → Linux source paths
 
 Specs: use **only** the local library `~/CloudStation/Document/`. Never search or fetch specs online (no `web_fetch`/`curl`).
 
-## Phase 0: fetch
+## Setup: fetch
 
 ```bash
 S=~/.copilot/skills/fwts-review/scripts
@@ -41,29 +47,29 @@ Exit codes: 0 ok, 2 usage (bad input; tell the user the accepted forms), 3 fetch
 
 For KIND=pr, read `$WORK/pr.json` (number, title, body, author, baseRefName, headRefName, commits, files, url). Note issues referenced in the body (`#N`, `Fixes #N`).
 
-## Review scope and final-tree build/test
+## Setup: review scope and starting Step 3
 
-For a PR, review every patch in `BASE..HEAD`, including each commit message, style, correctness, and specification claims. Read the patches in order and inspect the combined diff at HEAD for interactions between them. Do not build or run tests for individual intermediate commits. An explicitly requested single-commit review remains limited to that commit.
+For a PR, review every patch in `BASE..HEAD` in all three steps. Read the patches in order and inspect the combined diff at HEAD for interactions between them. An explicitly requested single-commit review remains limited to that commit.
 
-Fetch/apply the complete selected series before starting builds or tests. Build and test only the final HEAD with all selected patches applied; do not require each intermediate patch to build independently. The optional base build is only a fixture-comparison baseline, not a per-patch build.
+Fetch/apply the complete selected series before starting builds or tests. Step 3 builds and tests only the final HEAD with all selected patches applied; do not build or test intermediate commits, and do not require each intermediate patch to build independently. The optional base build is only a fixture-comparison baseline, not a per-patch build.
 
-The final-tree build/test takes ~2–3 minutes, so start it in the background after fetch/apply completes and do phases 1–2 while it runs. Use bash `mode: "async"`:
+Step 3 takes ~2–3 minutes, so start it in the background as soon as fetch/apply completes, then do Steps 1 and 2 while it runs. Use bash `mode: "async"`:
 
 ```bash
 S=~/.copilot/skills/fwts-review/scripts; . /tmp/fwts-review-<ID>/fetch.env
 $S/build_test.sh "$WORK" "$BASE" "$HEAD" > "$WORK/logs/build_test.out" 2>&1
 ```
 
-Read `$WORK/logs/build_test.out` when notified it finished. Exit 2 = usage or "no commits in range" (wrong input; stop), 3 = no merge base.
+Exit 2 = usage or "no commits in range" (wrong input; stop), 3 = no merge base.
 
-## Phase 1: style
+## Step 1: style, format, typos
 
 ```bash
 $S/style_check.py --repo "$WT" --json "$WORK/logs/style.json" "$BASE" "$HEAD" > "$WORK/logs/style.txt"
 awk '{print $3}' "$WORK/logs/style.txt" | sort | uniq -c
 ```
 
-Lines are `<sha8> <path>:<line> <rule> <message>` (`COMMIT_MSG:<n>` for commit-message rules). It checks only added lines, per non-merge commit. Exit 2 = git error or empty range.
+Lines are `<sha8> <path>:<line> <rule> <message>` (`COMMIT_MSG:<n>` for commit-message rules). It checks only added lines and the commit messages, per non-merge commit. Exit 2 = git error or empty range. The `typo` rule uses the kernel's `${LINUX_REPO:-~/work/linux}/scripts/spelling.txt` (override with `--spelling` or `FWTS_REVIEW_SPELLING`); if stderr says `typo check skipped`, note it in the report and rely on reading.
 
 ACPICA imports (subject `ACPICA: Update to version …`, wholesale `src/acpica/` changes) produce one `acpica-modified` finding per file: collapse them into a single "ACPICA import" note and don't count them. `acpica-modified` is Should-fix only in non-import commits.
 
@@ -73,12 +79,13 @@ Triage every finding against the code. Drop false positives, for example:
 - `pct-l` on a genuine `long`
 - `call-space` / `func-brace-same-line` / `empty-params` on macros or casts
 - `decl-blank` on a misread declaration
+- `typo` on text that quotes the misspelling being fixed (e.g. "fix typo 'occurance'"), on a spelling the spec itself uses, or on names from external APIs (ACPICA, kernel)
 
 Group the rest (real rule IDs only):
-- **Should fix**: `acpica-modified` (non-import), `no-signoff`, `signoff-author`, `label-dup`, `printf-in-test`, `exit-in-test`, `unsafe-string`
-- **Nit**: everything else (`trailing-ws`, `cr`, `ws-after-backslash`, `control-char`, `non-ascii`, `bom`, `no-final-newline`, `blank-line-eof`, `indented-preproc`, `space-indent`, `space-before-tab`, `pri-space`, `space-before-nl`, `log-newline`, `pct-l`, `label-camel`, `header-guard`, `comment-space`, `comment-open-text`, `cpp-comment`, `kw-space`, `brace-space`, `sizeof-space`, `paren-space`, `comma-space`, `incdec-space`, `return-paren`, `star-with-type`, `bare-unsigned`, `unused-attr`, `void-cast-unused`, `empty-params`, `func-brace-same-line`, `nonstd-int`, `call-space`, `else-newline`, `decl-blank`, `subject-format`, `subject-length`, `empty-body`, `msg-trailing-ws`)
+- **Should fix**: `acpica-modified` (non-import), `no-signoff`, `signoff-author`, `label-dup`, `printf-in-test`, `exit-in-test`, `unsafe-string`, and `typo` in a new `fwts_failed()` label or option name (tools match these; fixing later breaks them)
+- **Nit**: everything else (`typo`, `trailing-ws`, `cr`, `ws-after-backslash`, `control-char`, `non-ascii`, `bom`, `no-final-newline`, `blank-line-eof`, `indented-preproc`, `space-indent`, `space-before-tab`, `pri-space`, `space-before-nl`, `log-newline`, `pct-l`, `label-camel`, `header-guard`, `comment-space`, `comment-open-text`, `cpp-comment`, `kw-space`, `brace-space`, `sizeof-space`, `paren-space`, `comma-space`, `incdec-space`, `return-paren`, `star-with-type`, `bare-unsigned`, `unused-attr`, `void-cast-unused`, `empty-params`, `func-brace-same-line`, `nonstd-int`, `call-space`, `else-newline`, `decl-blank`, `subject-format`, `subject-length`, `empty-body`, `msg-trailing-ws`)
 
-Also read the diff (`git -C "$WT" log -p --reverse "$BASE..$HEAD"`) for style the script can't see:
+Also read the diff (`git -C "$WT" log -p --reverse "$BASE..$HEAD"`) for style, format and typos the script can't see:
 - braces on single-statement bodies
 - `bool` compared with `== true`
 - `const` on read-only args
@@ -86,10 +93,18 @@ Also read the diff (`git -C "$WT" log -p --reverse "$BASE..$HEAD"`) for style th
 - library functions prefixed `fwts_` and documented with a header comment
 - test layout as in `src/example/blank/blank.c`
 - `FWTS_REGISTER` flags
+- typos not in the spelling list: read every added comment, log message, failure label, `fwts_advice()` text, man-page line and commit message; spec names (tables, fields, flags) must be spelled as in the spec
+- patch format: one logical change per commit, commit body explains why, mailing-list `[PATCH vN m/n]` numbering and changelog below `---` for a resend
 
 If the PR or patch references an issue, the commit should carry `BugLink:` or `Fixes:`.
 
-## Phase 2: spec content
+Walk the **Step 1** items of `references/review-checklist.md`.
+
+## Step 2: patch, code and logic (spec and Linux)
+
+Review each patch in order, then the combined diff at HEAD.
+
+### 2a. Spec
 
 1. Identify the subjects in the diff:
    - table signatures and `src/acpi/<sig>/`
@@ -118,9 +133,44 @@ If the PR or patch references an issue, the commit should carry `BugLink:` or `F
 
 Every claim gets a row in the report: `claim | source (file + heading/line, or pdf + page) | ✅ / ❌ / unverified`.
 
-## Build/test results
+### 2b. Linux cross-check
 
-`build_test.out` lines:
+Do this when the patch parses or relies on something the kernel also handles: an ACPI table or method, UEFI variable or runtime service, SMBIOS type, TPM log, or a sysfs/procfs/ioctl interface fwts reads. Otherwise mark it N/A.
+
+```bash
+L=${LINUX_REPO:-~/work/linux}; git -C "$L" log -1 --format='%h %s'
+git -C "$L" grep -n '<term>' -- <paths from spec-map.md "Linux cross-reference">
+```
+
+Compare:
+- struct layouts and field names (`include/acpi/actbl*.h` is the same ACPICA code as fwts)
+- which revisions, lengths and flags Linux accepts or rejects, and what it does with the field
+- the exact sysfs/procfs path, format and units fwts reads (`Documentation/ABI/`)
+- recent kernel fixes or quirks for the same issue (`git -C "$L" log --oneline -S'<term>' -- <path>`); use `~/work/linux-next` if the patch cites newer code
+
+The spec is authoritative; Linux shows real-world handling. Linux-only evidence can't make a "must" violation, but a check that fails firmware Linux accepts (or passes firmware Linux rejects) needs a justification in the patch. Add rows to the claims table with source `linux:<path>:<line> @ <sha8>`.
+
+### 2c. Code and logic
+
+Walk the **Step 2** items of `references/review-checklist.md`. Pay particular attention to:
+- format specifiers against types
+- bounds and length checks before every read
+- the logged field being the field checked
+- unchecked returns
+- leaks on error paths
+- false PASS from error paths
+- `FWTS_ERROR` (could not run) vs `fwts_failed()` (firmware bug)
+- pass/fail decided on emulated-region values (PCC/FFH/EC handlers in libfwtsacpica): the result must not depend on fake values
+- generic-test behaviour changes affecting other platforms
+- `FWTS_FLAG_ROOT_PRIV`
+
+Before a correctness finding can change the verdict, show **who is affected, what happened at BASE, and what happens at HEAD**. Use the merge base if the branches diverged. A code trace or fixture output is sufficient; no intermediate builds are needed. Identify a supported use the patch breaks or worsens, or a new behavior it promises but does not deliver. An input may have been unsupported at BASE.
+
+Put unchanged bugs, optional improvements, and compatibility concerns without an identified support commitment or affected supported caller under **Non-blocking follow-ups**. For example, recognizing a new target name does not make an unchanged diagnostic a merge objection; mapping that name to the wrong target does. A checklist ❌ records an observation, not an automatic reason to reject the patch.
+
+## Step 3: build and test
+
+Read `$WORK/logs/build_test.out` once the async `build_test.sh` job from Setup has finished (you get a completion notification; then `read_bash` its shellId). Lines:
 - `MERGE_BASE=<sha>`: BASE isn't an ancestor of HEAD; diffs, cppcheck and fixtures used the merge base.
 - `gcc <sha8>: PASS | FAIL: <first error>`: one result for the final HEAD with all patches applied; log `logs/build-<head8>.log`. Intermediate commits are reviewed but not built.
 - `make check: PASS (TOTAL: …) | FAIL (…) <failing tests> | SKIP (head build failed)`: at HEAD; `logs/make-check.log`.
@@ -139,26 +189,12 @@ Interpret:
 - `NOT-IN-TESTS`, `OPTION-NO-*` → **Should fix** (check the option heuristic really hit a new fwts option)
 - `NO-FWTS-TEST-CHANGE (advisory)` → for a fix or new parser, identify what a feasible fixture would catch. Cite any applicable test requirement; otherwise suggest the fixture as a non-blocking follow-up. A missing optional test is not evidence that the code is wrong. N/A if there is no relevant fixture.
 
-## Judgement
+Walk the **Step 3** items of `references/review-checklist.md`.
 
-Walk every item in `references/review-checklist.md`. Mark each ✅, ❌ or N/A, with `file:line` for each ❌. Pay particular attention to:
-- format specifiers against types
-- bounds and length checks before every read
-- the logged field being the field checked
-- unchecked returns
-- leaks on error paths
-- false PASS from error paths
-- `FWTS_ERROR` (could not run) vs `fwts_failed()` (firmware bug)
-- pass/fail decided on emulated-region values (PCC/FFH/EC handlers in libfwtsacpica): the result must not depend on fake values
-- generic-test behaviour changes affecting other platforms
-- `FWTS_FLAG_ROOT_PRIV`
+## Verdict
 
-Before a correctness finding can change the verdict, show **who is affected, what happened at BASE, and what happens at HEAD**. Use the merge base if the branches diverged. A code trace or fixture output is sufficient; no intermediate builds are needed. Identify a supported use the patch breaks or worsens, or a new behavior it promises but does not deliver. An input may have been unsupported at BASE.
-
-Put unchanged bugs, optional improvements, and compatibility concerns without an identified support commitment or affected supported caller under **Non-blocking follow-ups**. For example, recognizing a new target name does not make an unchanged diagnostic a merge objection; mapping that name to the wrong target does. A checklist ❌ records an observation, not an automatic reason to reject the patch.
-
-Verdict:
-- **Request changes**: any Blocking finding (including a failed gcc build or `make check`), or a correctness Should-fix with the patch impact shown above
+Combine the findings of all three steps:
+- **Request changes**: any Blocking finding (including a failed gcc build or `make check`), or a correctness Should-fix with the patch impact shown (Step 2c)
 - **Approve with nits**: only non-blocking findings about the patch remain
 - **Approve**: no findings about the patch. Non-blocking follow-ups alone do not change the verdict or the finding counts.
 
@@ -181,10 +217,12 @@ Input: <url or range> | Base: <sha8> | Head: <sha8> | Author: <name> | Date: <to
 ## Should fix         (for correctness: supported use | BASE → HEAD | consequence)
 ## Nits
 ## Non-blocking follow-ups  (separate from findings; omit if none)
-## Spec verification  (| claim | source | result |; first line: the local spec files/versions used)
-## Specs to update   (missing/outdated documents for ~/CloudStation/Document/, or "none")
-## Build/test matrix  (from logs/matrix.tsv; note SKIPs)
-## Checklist          (every item from review-checklist.md: ✅/❌/N/A)
+## Step 1: style, format, typos  (style_check rule counts after triage; "typo check skipped" if it was)
+## Step 2: patch, code and logic
+### Spec & Linux verification  (| claim | source | result |; first line: the local spec files/versions and the Linux tree sha used)
+### Specs to update   (missing/outdated documents for ~/CloudStation/Document/, or "none")
+## Step 3: build and test  (matrix from logs/matrix.tsv; note SKIPs)
+## Checklist          (every item from review-checklist.md, by step: ✅/❌/N/A)
 ```
 
 `reply.md`:

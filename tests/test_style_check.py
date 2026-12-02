@@ -317,3 +317,43 @@ def test_empty_range_is_an_error(tmp_path, capsys):
     _commit(repo, "src/t/t.c", "\tx = 2;\n")
     assert sc.main(["--repo", str(repo), "HEAD", "HEAD~1"]) == 2
     assert "style_check: no commits in HEAD..HEAD~1" in capsys.readouterr().err
+
+
+SPELLING_TXT = "# mistake||correction\nlenght||length\nrecieve||receive\nan union||a union\n"
+
+
+@pytest.fixture
+def spelling(tmp_path):
+    p = tmp_path / "spelling.txt"
+    p.write_text(SPELLING_TXT)
+    return sc.Spelling(str(p))
+
+
+def test_typo_in_added_lines(spelling):
+    got = [(f[1], f[3]) for f in sc.check_added([
+        (C, 1, "\t/* check max_lenght first */"),
+        (C, 2, '\tfwts_log_info(fw, "Recieve an union");'),
+        (C, 3, "\tlength = 1;"),
+        ("src/acpica/x.c", 1, "lenght"),
+        ("fwts-test/t/test-0001.log", 1, "lenght")], spelling) if f[2] == "typo"]
+    assert got == [
+        (1, "'lenght' may be misspelled; use 'length'"),
+        (2, "'Recieve' may be misspelled; use 'receive'"),
+        (2, "'an union' may be misspelled; use 'a union'")]
+
+
+def test_typo_in_commit_msg_skips_trailers(spelling):
+    fs = sc.check_commit_msg("acpi: fix lenght\n\nBody.\n\nSigned-off-by: Recieve <a@b.c>\n",
+                             "a@b.c", spelling)
+    assert [(f[0], f[1], f[2]) for f in fs] == [("COMMIT_MSG", 1, "typo")]
+
+
+def test_typo_skipped_without_spelling_list(tmp_path, capsys):
+    repo = _repo(tmp_path)
+    _commit(repo, "src/t/t.c", "\tx = 1;\n")
+    _commit(repo, "src/t/t.c", "\tx = 1;\n\t/* lenght */\n")
+    assert sc.main(["--repo", str(repo), "--spelling", str(tmp_path / "none"),
+                    "HEAD~1", "HEAD"]) == 0
+    out = capsys.readouterr()
+    assert "typo" not in out.out
+    assert "typo check skipped" in out.err

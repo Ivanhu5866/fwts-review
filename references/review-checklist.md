@@ -1,26 +1,36 @@
 ## fwts patch / PR review checklist
 
+Grouped by review step. Walk every item; mark ✅, ❌ (with `file:line`) or N/A.
+
+### Step 1: style, format, typos
+
 **Commit**
 - [ ] Subject line: `component: subcomponent: summary`, at most 80 characters
 - [ ] `Signed-off-by:` on every commit
 - [ ] Commit body explains why; the reasoning isn't only in the PR description
 - [ ] `BugLink:` line for related issues
 - [ ] One logical change per commit; fix-ups squashed; unrelated changes split out
-- [ ] Every patch reviewed; the final tree builds with all patches applied (no intermediate-commit builds)
 - [ ] Correct copyright and GPL header on new or changed files
 
-**Build**
-- [ ] Builds with `-Wall -Wextra -Werror`, with no new GCC or Clang warnings
-- [ ] `make check` passes
-- [ ] Parsing code run under ASan or valgrind
-
-**Style**
+**Style and format**
 - [ ] K&R style with tabs, no trailing whitespace, continuation lines aligned
 - [ ] `/* */` comments only, no `//`
 - [ ] No unused variables or includes, no extra blank lines, no stray `"\n"` in log messages
 - [ ] `fwts_` prefix for library APIs; test code and unexported code `static`
 - [ ] Structs `typedef`'d, no `typedef` of `void *`, fixed-width integer types
 - [ ] No clever macros; comments where the logic isn't obvious
+
+**Typos**
+- [ ] No misspellings in code, comments, log messages, failure labels, advice text, docs or commit messages
+- [ ] Spec names (tables, fields, flags, methods) spelled exactly as in the spec
+
+### Step 2: patch, code and logic (spec and Linux)
+
+**Spec and Linux**
+- [ ] Every patch reviewed in order, and the combined diff at HEAD checked for interactions
+- [ ] Offsets, widths, revisions, reserved fields, enums and flag bits match the spec (and ACPICA `actbl*.h`)
+- [ ] Spec section or rule cited where useful; revision gating correct
+- [ ] Behaviour consistent with how Linux parses or uses the same table, field, method or interface; any disagreement explained
 
 **Correctness**
 - [ ] Format specifiers match the types (`PRIx8`, `PRIu32`, `PRIx64`, ...)
@@ -45,8 +55,16 @@
 - [ ] Root privilege declared correctly
 - [ ] ACPICA sources not modified
 
+### Step 3: build and test
+
+**Build**
+- [ ] The final tree builds with all patches applied (no intermediate-commit builds)
+- [ ] Builds with `-Wall -Wextra -Werror`, with no new GCC or Clang warnings
+- [ ] No new cppcheck warnings
+- [ ] Parsing code run under ASan or valgrind
+
 **Tests and docs**
+- [ ] `make check` passes
+- [ ] Fixture outputs under `fwts-test/` unchanged, or the change explained and expected logs updated
 - [ ] Regression test in `fwts-test/` for fixes and new parsing code, added to `TESTS` in `Makefile.am`
-- [ ] Expected logs updated when output changes
 - [ ] New options documented in `doc/fwts.1` and the `arg-help` expected logs
-- [ ] Spec section or rule cited where useful
